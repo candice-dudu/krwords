@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>韓語單字本 - 貓咪版</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+
+    <!-- Google Fonts: Jua (Korean cute font) & Nunito -->
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+            background-color: #FFF0F5; /* Lavender Blush */
+            -webkit-tap-highlight-color: transparent;
+        }
+        .font-korean {
+            font-family: 'Jua', sans-serif;
+        }
+        /* Custom scrollbar to keep it cute */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #ffe4e6;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #fda4af; 
+            border-radius: 10px;
+        }
+        
+        /* British Shorthair Color class */
+        .text-british-blue {
+            color: #7a8fa3; /* Blue-gray distinct to the breed */
+        }
+        .bg-british-blue {
+            background-color: #7a8fa3;
+        }
+        .border-british-blue {
+            border-color: #7a8fa3;
+        }
+
+        /* Card Hover Effect */
+        .word-card {
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+        .word-card:active {
+            transform: scale(0.95);
+        }
+        
+        /* Floating animations for cats */
+        @keyframes float {
+            0% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-10px) rotate(2deg); }
+            100% { transform: translateY(0px) rotate(0deg); }
+        }
+        .cat-float {
+            animation: float 4s ease-in-out infinite;
+        }
+
+        /* Shake animation for wrong answer */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+            20%, 40%, 60%, 80% { transform: translateX(5px); }
+        }
+        .shake {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        /* Pop animation for correct answer */
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        .pop {
+            animation: pop 0.3s ease-out;
+        }
+    </style>
+</head>
+<body class="bg-pink-50 min-h-screen pb-20"> <!-- Added padding bottom for nav bar -->
+
+    <div id="app" class="max-w-md mx-auto min-h-screen flex flex-col relative shadow-2xl bg-white/60">
+        
+        <!-- Header -->
+        <header class="bg-white/80 backdrop-blur-md sticky top-0 z-20 px-6 py-4 rounded-b-3xl shadow-sm border-b-2 border-pink-100 flex justify-between items-center h-20">
+            <div>
+                <h1 class="text-2xl font-bold text-pink-500 flex items-center gap-2">
+                    <i class="fas fa-cat text-british-blue text-3xl cat-float"></i>
+                    <span v-if="currentTab === 'study'">單字本</span>
+                    <span v-else>單字挑戰</span>
+                </h1>
+                <p class="text-xs text-pink-300 ml-1" v-if="currentTab === 'study'">Daily Vocabulary</p>
+                <p class="text-xs text-pink-300 ml-1" v-else>Quiz Time!</p>
+            </div>
+            
+            <div v-if="currentTab === 'study'" class="bg-pink-100 text-pink-500 px-3 py-1 rounded-full text-xs font-bold">
+                {{ displayedWords.length }} / {{ words.length }} 字
+            </div>
+            <div v-else class="bg-yellow-100 text-yellow-600 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1">
+                <i class="fas fa-fish"></i> {{ score }}
+            </div>
+        </header>
+
+        <!-- Main Content Area -->
+        <main class="flex-1 p-4 overflow-y-auto custom-scrollbar">
+            
+            <!-- VIEW: STUDY MODE -->
+            <div v-if="currentTab === 'study'" class="space-y-4 pb-20">
+                <!-- Welcome Banner (Only on page 1) -->
+                <div v-if="currentPage === 1" class="bg-gradient-to-r from-pink-400 to-pink-300 rounded-2xl p-4 text-white shadow-lg mb-6 relative overflow-hidden">
+                    <i class="fas fa-paw absolute -bottom-4 -right-4 text-6xl text-white/20"></i>
+                    <h2 class="font-bold text-lg mb-1">今天的學習目標！</h2>
+                    <p class="text-sm opacity-90">點擊卡片聽發音，大聲跟讀吧！</p>
+                </div>
+
+                <!-- Word Cards -->
+                <div 
+                    v-for="(word, index) in paginatedWords" 
+                    :key="word.id"
+                    @click="playAudio(word.word)"
+                    class="word-card bg-white rounded-2xl p-5 shadow-sm border border-pink-100 relative group cursor-pointer hover:shadow-md hover:border-pink-300"
+                >
+                    <div class="absolute top-4 right-4 w-8 h-8 rounded-full bg-pink-50 flex items-center justify-center text-pink-400 group-hover:bg-pink-400 group-hover:text-white transition-colors">
+                        <i class="fas fa-volume-up text-sm"></i>
+                    </div>
+
+                    <span 
+                        class="inline-block px-2 py-0.5 rounded-lg text-xs font-bold mb-2"
+                        :class="getPosColor(word.pos)"
+                    >
+                        {{ word.pos }}
+                    </span>
+
+                    <div class="flex items-end gap-2 mb-1">
+                        <h3 class="text-2xl font-korean font-bold text-gray-800">{{ word.word }}</h3>
+                        <span v-if="word.hanja" class="text-sm text-gray-400 font-normal mb-1">({{ word.hanja }})</span>
+                    </div>
+
+                    <p class="text-sm text-pink-400 mb-3 tracking-wide font-korean">{{ word.pronunciation }}</p>
+
+                    <div class="border-t border-dashed border-gray-100 pt-2">
+                        <p class="text-gray-600 font-medium">{{ word.meaning }}</p>
+                    </div>
+                </div>
+                
+                <!-- Pagination Controls for Study Mode (Updated with Numbers) -->
+                <div class="flex justify-center items-center gap-2 mt-8 mb-4 px-2">
+                     <button 
+                        @click="prevPage" 
+                        :disabled="currentPage === 1"
+                        class="w-10 h-10 rounded-full shadow flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed bg-white text-gray-400 hover:bg-gray-50 transition-colors"
+                    >
+                        <i class="fas fa-chevron-left"></i>
+                    </button>
+                    
+                    <!-- Numbered Page Buttons -->
+                    <div class="flex gap-2">
+                        <button 
+                            v-for="page in totalPages" 
+                            :key="page"
+                            @click="goToPage(page)"
+                            class="w-10 h-10 rounded-full font-bold text-sm shadow-sm transition-all transform active:scale-95 flex items-center justify-center"
+                            :class="currentPage === page ? 'bg-british-blue text-white scale-110 shadow-md ring-2 ring-pink-100' : 'bg-white text-gray-500 hover:bg-pink-50 hover:text-pink-500'"
+                        >
+                            {{ page }}
+                        </button>
+                    </div>
+
+                    <button 
+                        @click="nextPage" 
+                        :disabled="currentPage === totalPages"
+                        class="w-10 h-10 rounded-full shadow flex items-center justify-center disabled:opacity-30 disabled:cursor-not-allowed bg-white text-gray-400 hover:bg-gray-50 transition-colors"
+                    >
+                        <i class="fas fa-chevron-right"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- VIEW: GAME MODE -->
+            <div v-if="currentTab === 'game'" class="h-full flex flex-col items-center justify-center pb-20">
+                
+                <!-- Game Start Screen -->
+                <div v-if="!gameStarted" class="text-center w-full max-w-xs animate-fade-in">
+                    <div class="bg-white rounded-3xl p-8 shadow-xl border-4 border-pink-100 relative mb-8">
+                        <div class="absolute -top-10 left-1/2 transform -translate-x-1/2 text-6xl">🐱</div>
+                        <h2 class="text-2xl font-bold text-gray-700 mt-4 mb-2">單字大挑戰</h2>
+                        <p class="text-gray-500 text-sm mb-6">測試一下你記住了多少單字吧！</p>
+                        
+                        <button @click="startGame" class="w-full py-3 bg-british-blue text-white rounded-xl font-bold shadow-lg transform active:scale-95 transition-all hover:bg-gray-600">
+                            <i class="fas fa-play mr-2"></i> 開始遊戲
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Game Active Screen -->
+                <div v-else-if="!gameFinished" class="w-full max-w-sm flex flex-col h-full justify-center">
+                    
+                    <!-- Progress Bar -->
+                    <div class="w-full bg-gray-200 rounded-full h-2.5 mb-8">
+                        <div class="bg-pink-400 h-2.5 rounded-full transition-all duration-500" :style="{ width: (questionCount / 10 * 100) + '%' }"></div>
+                    </div>
+
+                    <!-- Question Card -->
+                    <div class="bg-white rounded-3xl p-8 shadow-lg text-center mb-6 relative border-2 border-pink-100">
+                        <div class="absolute -top-5 left-1/2 transform -translate-x-1/2 bg-pink-100 text-pink-500 px-4 py-1 rounded-full text-xs font-bold">
+                            第 {{ questionCount }} / 10 題
+                        </div>
+                        
+                        <h3 class="text-4xl font-korean font-bold text-gray-800 mb-2 mt-2">{{ currentQuestion.word }}</h3>
+                        <p class="text-gray-400 text-sm font-korean tracking-widest">{{ currentQuestion.pronunciation }}</p>
+                        
+                        <button @click="playAudio(currentQuestion.word)" class="mt-4 w-10 h-10 rounded-full bg-pink-50 text-pink-400 hover:bg-pink-400 hover:text-white transition-colors">
+                            <i class="fas fa-volume-up"></i>
+                        </button>
+                    </div>
+
+                    <!-- Options -->
+                    <div class="space-y-3">
+                        <button 
+                            v-for="(option, idx) in currentOptions" 
+                            :key="idx"
+                            @click="checkAnswer(option)"
+                            :disabled="hasAnswered"
+                            class="w-full p-4 rounded-xl text-left font-medium text-gray-600 transition-all border-2 relative"
+                            :class="getOptionClass(option)"
+                        >
+                            {{ option.meaning }}
+                            
+                            <!-- Feedback Icons -->
+                            <i v-if="hasAnswered && option.id === currentQuestion.id" class="fas fa-check-circle text-green-500 absolute right-4 top-1/2 transform -translate-y-1/2 text-xl"></i>
+                            <i v-if="hasAnswered && selectedOption === option && option.id !== currentQuestion.id" class="fas fa-times-circle text-red-500 absolute right-4 top-1/2 transform -translate-y-1/2 text-xl"></i>
+                        </button>
+                    </div>
+
+                    <!-- Feedback Message -->
+                    <div v-if="hasAnswered" class="mt-6 text-center h-12">
+                        <p v-if="isCorrect" class="text-green-500 font-bold text-lg pop">
+                            <i class="fas fa-paw mr-1"></i> 答對了！
+                        </p>
+                        <p v-else class="text-red-400 font-bold text-lg shake">
+                            <i class="fas fa-times mr-1"></i> 哎呀！再試一次
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Game Result Screen -->
+                <div v-else class="text-center w-full max-w-xs animate-fade-in">
+                    <div class="bg-white rounded-3xl p-8 shadow-xl border-4 border-pink-200 relative mb-6">
+                        <div class="text-6xl mb-4">
+                            <span v-if="score >= 80">🏆</span>
+                            <span v-else-if="score >= 50">😺</span>
+                            <span v-else>😿</span>
+                        </div>
+                        <h2 class="text-2xl font-bold text-gray-800 mb-2">挑戰結束！</h2>
+                        <p class="text-gray-500 mb-6">你的得分是</p>
+                        <div class="text-5xl font-bold text-british-blue mb-6">{{ score }} <span class="text-sm text-gray-400">分</span></div>
+                        
+                        <div class="flex gap-2">
+                             <button @click="startGame" class="flex-1 py-3 bg-british-blue text-white rounded-xl font-bold shadow hover:bg-gray-600 transition-colors">
+                                再玩一次
+                            </button>
+                            <button @click="currentTab = 'study'" class="flex-1 py-3 bg-pink-100 text-pink-500 rounded-xl font-bold shadow hover:bg-pink-200 transition-colors">
+                                複習單字
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+        </main>
+
+        <!-- Bottom Navigation Bar -->
+        <nav class="fixed bottom-0 left-0 w-full bg-white/90 backdrop-blur-md border-t border-pink-100 pb-safe z-30">
+            <div class="max-w-md mx-auto flex justify-around items-center h-16">
+                <button 
+                    @click="currentTab = 'study'"
+                    class="flex flex-col items-center justify-center w-full h-full space-y-1 transition-colors"
+                    :class="currentTab === 'study' ? 'text-british-blue' : 'text-gray-300 hover:text-gray-400'"
+                >
+                    <i class="fas fa-book text-xl"></i>
+                    <span class="text-xs font-bold">單字本</span>
+                </button>
+                
+                <div class="w-px h-8 bg-gray-100"></div>
+
+                <button 
+                    @click="currentTab = 'game'"
+                    class="flex flex-col items-center justify-center w-full h-full space-y-1 transition-colors"
+                    :class="currentTab === 'game' ? 'text-pink-500' : 'text-gray-300 hover:text-gray-400'"
+                >
+                    <i class="fas fa-gamepad text-xl"></i>
+                    <span class="text-xs font-bold">小遊戲</span>
+                </button>
+            </div>
+        </nav>
+
+    </div>
+
+    <script>
+        const { createApp, ref, computed } = Vue;
+
+        createApp({
+            setup() {
+                /**
+                 * 老師提示：在這裡增加新的單字！
+                 * 格式：{ id: 數字, word: "韓文", hanja: "漢字", pos: "詞性", pronunciation: "[發音]", meaning: "解釋" }
+                 */
+                const rawData = [
+                    { id: 1, word: "- 가", hanja: "家", pos: "後綴", pronunciation: "[가]", meaning: "家（表示相關領域專家的後綴）" },
+                    { id: 2, word: "가까이", hanja: "", pos: "副/名", pronunciation: "[가까이]", meaning: "接近，將近" },
+                    { id: 3, word: "가꾸다", hanja: "", pos: "動", pronunciation: "[가꾸다]", meaning: "栽種，打理" },
+                    { id: 4, word: "가난", hanja: "", pos: "名", pronunciation: "[가난]", meaning: "貧窮，貧困" },
+                    { id: 5, word: "가능", hanja: "可能", pos: "名", pronunciation: "[가능]", meaning: "可以，能夠" },
+                    { id: 6, word: "가능성", hanja: "可能性", pos: "名", pronunciation: "[가능썽]", meaning: "可能性" },
+                    { id: 7, word: "가득하다", hanja: "", pos: "形", pronunciation: "[가드카다]", meaning: "滿滿的，充滿" },
+                    { id: 8, word: "가득히", hanja: "", pos: "副", pronunciation: "[가드키]", meaning: "滿滿地" },
+                    { id: 9, word: "가라앉다", hanja: "", pos: "動", pronunciation: "[가라안따]", meaning: "沉下，平息" },
+                    { id: 10, word: "- 가량", hanja: "假量", pos: "後綴", pronunciation: "[가량]", meaning: "大概，左右" },
+                    { id: 11, word: "가렵다", hanja: "", pos: "形", pronunciation: "[가렵따]", meaning: "癢，發癢" },
+                    { id: 12, word: "가로", hanja: "", pos: "名/副", pronunciation: "[가로]", meaning: "橫向" },
+                    { id: 13, word: "가로등", hanja: "街路燈", pos: "名", pronunciation: "[가로등]", meaning: "路燈，街燈" },
+                    { id: 14, word: "가로막다", hanja: "", pos: "動", pronunciation: "[가로막따]", meaning: "截斷，阻撓" },
+                    { id: 15, word: "가루", hanja: "", pos: "名", pronunciation: "[가루]", meaning: "粉，粉末" },
+                    { id: 16, word: "가르다", hanja: "", pos: "動", pronunciation: "[가르다]", meaning: "劃分，切開" },
+                    { id: 17, word: "가리다¹", hanja: "", pos: "動", pronunciation: "[가리다]", meaning: "擋住，遮住" },
+                    { id: 18, word: "가리다²", hanja: "", pos: "動", pronunciation: "[가리다]", meaning: "分辨，區分" },
+                    { id: 19, word: "가만", hanja: "", pos: "副", pronunciation: "[가만]", meaning: "安靜地，就那樣" },
+                    { id: 20, word: "가만있다", hanja: "", pos: "動", pronunciation: "[가마닏따]", meaning: "老實待著，安靜待著" },
+                    { id: 21, word: "가만히", hanja: "", pos: "副", pronunciation: "[가만히]", meaning: "安靜地，暗自" },
+                    { id: 22, word: "가뭄", hanja: "", pos: "名", pronunciation: "[가뭄]", meaning: "乾旱，旱災" },
+                    { id: 23, word: "가사", hanja: "歌詞", pos: "名", pronunciation: "[가사]", meaning: "歌詞" },
+                    { id: 24, word: "가스", hanja: "gas", pos: "名", pronunciation: "[까쓰]", meaning: "燃氣，煤氣" },
+                    { id: 25, word: "가스레인지", hanja: "gas range", pos: "名", pronunciation: "[까쓰레인지]", meaning: "煤氣灶，燃氣灶" },
+                    { id: 26, word: "가습기", hanja: "加濕器", pos: "名", pronunciation: "[가습끼]", meaning: "加濕器" },
+                    { id: 27, word: "가입", hanja: "加入", pos: "名", pronunciation: "[가입]", meaning: "加入，參加" },
+                    { id: 28, word: "가입자", hanja: "加入者", pos: "名", pronunciation: "[가입짜]", meaning: "加入者" },
+                    // --- 你可以從這裡開始新增單字 ---
+                    { id: 29, word: "가족", hanja: "家族", pos: "名", pronunciation: "[가족]", meaning: "家人，家庭" },
+                    { id: 30, word: "가지", hanja: "", pos: "名", pronunciation: "[가지]", meaning: "種類；茄子" }
+                ];
+
+                const words = ref(rawData);
+                const currentPage = ref(1);
+                const itemsPerPage = 10;
+                const currentTab = ref('study'); // 'study' or 'game'
+
+                // Pagination
+                const totalPages = computed(() => Math.ceil(words.value.length / itemsPerPage));
+                const paginatedWords = computed(() => {
+                    const start = (currentPage.value - 1) * itemsPerPage;
+                    return words.value.slice(start, start + itemsPerPage);
+                });
+                const displayedWords = computed(() => words.value);
+
+                // --- Game Logic ---
+                const gameStarted = ref(false);
+                const gameFinished = ref(false);
+                const questionCount = ref(0);
+                const score = ref(0);
+                const currentQuestion = ref(null);
+                const currentOptions = ref([]);
+                const hasAnswered = ref(false);
+                const selectedOption = ref(null);
+                const isCorrect = ref(false);
+
+                const startGame = () => {
+                    gameStarted.value = true;
+                    gameFinished.value = false;
+                    score.value = 0;
+                    questionCount.value = 0;
+                    nextQuestion();
+                };
+
+                const nextQuestion = () => {
+                    if (questionCount.value >= 10) {
+                        gameFinished.value = true;
+                        return;
+                    }
+
+                    questionCount.value++;
+                    hasAnswered.value = false;
+                    selectedOption.value = null;
+                    isCorrect.value = false;
+
+                    const randomIdx = Math.floor(Math.random() * words.value.length);
+                    currentQuestion.value = words.value[randomIdx];
+
+                    const options = [currentQuestion.value];
+                    while (options.length < 4) {
+                        const distractor = words.value[Math.floor(Math.random() * words.value.length)];
+                        if (!options.find(o => o.id === distractor.id)) {
+                            options.push(distractor);
+                        }
+                    }
+                    currentOptions.value = options.sort(() => Math.random() - 0.5);
+                    
+                    setTimeout(() => playAudio(currentQuestion.value.word), 300);
+                };
+
+                const checkAnswer = (option) => {
+                    if (hasAnswered.value) return;
+                    hasAnswered.value = true;
+                    selectedOption.value = option;
+                    if (option.id === currentQuestion.value.id) {
+                        score.value += 10;
+                        isCorrect.value = true;
+                    } else {
+                        isCorrect.value = false;
+                    }
+                    setTimeout(() => nextQuestion(), 1500);
+                };
+
+                const getOptionClass = (option) => {
+                    if (!hasAnswered.value) return 'bg-white border-pink-100 hover:border-pink-300';
+                    if (option.id === currentQuestion.value.id) return 'bg-green-50 border-green-400 text-green-700';
+                    if (selectedOption.value === option && option.id !== currentQuestion.value.id) return 'bg-red-50 border-red-300 text-red-700';
+                    return 'bg-gray-50 border-gray-100 opacity-50';
+                };
+
+                // --- Utilities ---
+                const nextPage = () => { if (currentPage.value < totalPages.value) { currentPage.value++; scrollToTop(); } };
+                const prevPage = () => { if (currentPage.value > 1) { currentPage.value--; scrollToTop(); } };
+                const goToPage = (page) => { currentPage.value = page; scrollToTop(); };
+                const scrollToTop = () => { const main = document.querySelector('main'); if (main) main.scrollTop = 0; };
+
+                const getPosColor = (pos) => {
+                    if (pos.includes("名")) return "bg-blue-100 text-blue-600";
+                    if (pos.includes("動")) return "bg-red-100 text-red-600";
+                    if (pos.includes("形")) return "bg-green-100 text-green-600";
+                    if (pos.includes("副")) return "bg-purple-100 text-purple-600";
+                    if (pos.includes("後綴")) return "bg-gray-200 text-gray-600";
+                    return "bg-pink-100 text-pink-600";
+                };
+
+                const playAudio = (text) => {
+                    if (!('speechSynthesis' in window)) return;
+                    window.speechSynthesis.cancel();
+                    const cleanText = text.replace(/[¹²\-]/g, '').trim();
+                    const utterance = new SpeechSynthesisUtterance(cleanText);
+                    utterance.lang = 'ko-KR';
+                    utterance.rate = 0.8;
+                    window.speechSynthesis.speak(utterance);
+                };
+
+                return {
+                    words, currentPage, totalPages, paginatedWords, displayedWords, currentTab,
+                    gameStarted, gameFinished, questionCount, score, currentQuestion, currentOptions, hasAnswered, selectedOption, isCorrect,
+                    nextPage, prevPage, goToPage, getPosColor, playAudio, startGame, checkAnswer, getOptionClass
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
